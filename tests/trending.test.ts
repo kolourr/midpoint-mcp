@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { moverOf } from '../src/tools/trending-cards.js'
 
 describe('moverOf', () => {
+  it('drops a PSA 10 move when the PSA 10 price is not backed by the card\'s other prices', () => {
+    const row = { raw_market: 100, raw_prev30: 90, psa10: 400, psa10_prev30: 200, pct_change_30d: 100 }
+    expect(moverOf({ ...row, trust_score: 14.2 })).toBeNull()
+    expect(moverOf({ ...row, trust_score: 10 })).not.toBeNull()
+    expect(moverOf({ ...row, trust_score: null })).not.toBeNull()
+  })
+
   it('uses the PSA 10 series when present', () => {
     expect(moverOf({ raw_market: 100, raw_prev30: 90, psa10: 400, psa10_prev30: 200, pct_change_30d: 100 })).toEqual({ basis: 'PSA 10', before: 200, after: 400, changePct: 100 })
   })

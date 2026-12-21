@@ -102,7 +102,7 @@ sparse values: a value repeated on consecutive days is an unchanged market estim
 
 ### best_cards_to_grade
 
-Cards with the biggest expected net profit from grading in a game or set (half PSA 10, half PSA 9, minus raw and the fee; both graded prices required).
+Cards with the biggest expected net profit from grading in a game or set (half PSA 10, half PSA 9, minus raw and the fee). Both graded prices are required and the PSA 10 has to agree with the card's other prices; without a set it covers cards printed since 2015.
 
 **Inputs:** `game`, `set_slug?`, `grading_fee_usd?`, `limit?`
 

@@ -15,6 +15,13 @@ import { ok, guarded } from '../lib/tool-result.js'
  * thin-market artefacts: a $6 POP Series card with one $3,000 PSA 10 sale.
  * Requiring both PSA 9 and PSA 10 prices and ranking on money rather than
  * a ratio favours cards a collector would actually submit.
+ *
+ * Since 2026-12-21 the list follows the website's worth-grading rule
+ * (midpoint-web migration 160, seo_best_to_grade): the PSA 10 has to be in
+ * line with the card's PSA 9, PSA 8 and raw prices (both trust scores within
+ * MAX_TRUST_SCORE), and without a set the card has to be printed since
+ * MIN_SET_YEAR, because the raw price of an older card is the price of a
+ * worn copy. Keep both numbers equal to that function.
  */
 const MIN_RAW = 5
 const MIN_PSA10 = 100
@@ -24,13 +31,19 @@ const MAX_PSA10_TO_PSA9 = 100
  *  (or wrong-variant) raw, e.g. a $496 raw next to a $353,800 PSA 9. */
 const MAX_PSA9_TO_RAW = 100
 const CANDIDATE_POOL = 400
+const MAX_TRUST_SCORE = 3
+const MIN_SET_YEAR = 2015
+
+const withinTrust = (score: number | null): boolean => score !== null && score <= MAX_TRUST_SCORE
 
 export interface RankedCard {
   row: SeoCardRow
   expectedNet: number
 }
 
-export const isPlausibleGradingRow = (r: Pick<SeoCardRow, 'raw_market' | 'psa10' | 'psa9'>): boolean =>
+export const isPlausibleGradingRow = (
+  r: Pick<SeoCardRow, 'raw_market' | 'psa10' | 'psa9' | 'trust_score' | 'raw_trust_score'>
+): boolean =>
   r.raw_market !== null &&
   r.raw_market >= MIN_RAW &&
   r.psa10 !== null &&
@@ -39,7 +52,9 @@ export const isPlausibleGradingRow = (r: Pick<SeoCardRow, 'raw_market' | 'psa10'
   r.psa9 !== null &&
   r.psa9 > 0 &&
   r.psa10 <= r.psa9 * MAX_PSA10_TO_PSA9 &&
-  r.psa9 <= r.raw_market * MAX_PSA9_TO_RAW
+  r.psa9 <= r.raw_market * MAX_PSA9_TO_RAW &&
+  withinTrust(r.trust_score) &&
+  withinTrust(r.raw_trust_score)
 
 /** Expected net at a 50% gem rate; a miss lands at the PSA 9 price. Pure. */
 export const rankByExpectedNet = (rows: SeoCardRow[], fee: number, limit: number): RankedCard[] =>
@@ -83,7 +98,7 @@ export const registerBestCardsToGrade = (server: McpServer, ctx: ToolContext): v
     {
       title: 'Best cards to grade',
       description:
-        'Use this when the user asks which cards in a game, sport or set have the biggest payoff from grading. Ranks priced cards by expected net profit at a 50% gem rate (half PSA 10, half PSA 9, minus raw and the fee), requiring both PSA 9 and PSA 10 prices so thin-market outliers are excluded. Returns card ids for grading_roi. Do not use for a single named card.',
+        'Use this when the user asks which cards in a game, sport or set have the biggest payoff from grading. Ranks priced cards by expected net profit at a 50% gem rate (half PSA 10, half PSA 9, minus raw and the fee). A card needs PSA 9 and PSA 10 prices that agree with each other and with its raw price, so a PSA 10 set by one odd sale is left out. Without a set it covers cards printed since 2015; pass set_slug to rank an older set. Returns card ids for grading_roi. Do not use for a single named card.',
       inputSchema: input,
       outputSchema: output,
       annotations: { title: 'Best cards to grade', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
@@ -101,7 +116,9 @@ export const registerBestCardsToGrade = (server: McpServer, ctx: ToolContext): v
           .gte('raw_market', MIN_RAW)
           .gte('psa10', MIN_PSA10)
           .not('psa9', 'is', null)
-        if (set_slug) q = q.eq('set_slug', set_slug)
+          .lte('trust_score', MAX_TRUST_SCORE)
+          .lte('raw_trust_score', MAX_TRUST_SCORE)
+        q = set_slug ? q.eq('set_slug', set_slug) : q.gte('set_year', MIN_SET_YEAR)
         // Expected net is bounded by PSA 10, so the top of the PSA 10 ranking
         // contains every card that can top the expected-net ranking.
         const { data, error } = await q.order('psa10', { ascending: false, nullsFirst: false }).limit(CANDIDATE_POOL)
@@ -124,7 +141,7 @@ export const registerBestCardsToGrade = (server: McpServer, ctx: ToolContext): v
       }))
       const structured = {
         game: gameLabel(game),
-        criteria: `Ranked by expected net at a 50% gem rate (½ PSA 10 + ½ PSA 9 − raw − $${fee} fee) among cards with raw ≥ $${MIN_RAW}, PSA 10 ≥ $${MIN_PSA10}, a PSA 9 price on record, PSA 10 ≤ ${MAX_PSA10_TO_PSA9}× PSA 9 and PSA 9 ≤ ${MAX_PSA9_TO_RAW}× raw${set_slug ? `, set ${set_slug}` : ''}.`,
+        criteria: `Ranked by expected net at a 50% gem rate (½ PSA 10 + ½ PSA 9 − raw − $${fee} fee) among cards with raw ≥ $${MIN_RAW}, PSA 10 ≥ $${MIN_PSA10}, a PSA 9 price on record, a PSA 10 in line with the card's PSA 9, PSA 8 and raw prices${set_slug ? `, set ${set_slug}` : `, printed since ${MIN_SET_YEAR}`}.`,
         assumed_fee_usd: fee,
         count: cards.length,
         cards,

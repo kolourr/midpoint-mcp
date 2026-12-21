@@ -64,6 +64,11 @@ export interface SeoCardRow {
   tag10: number | null
   best_graded: number | null
   gem_premium: number | null
+  /** Top graded price ÷ what the card's PSA 9, PSA 8 and raw prices imply
+   *  (midpoint-web lib/seo/price-trust.ts). Null = nothing to check against. */
+  trust_score: number | null
+  /** PSA 10 ÷ what the raw price alone implies. */
+  raw_trust_score: number | null
   raw_prev30: number | null
   psa10_prev30: number | null
   pct_change_30d: number | null
@@ -73,7 +78,7 @@ export interface SeoCardRow {
 }
 
 export const SEO_CARD_COLS =
-  'catalog_card_id, game, source, product_type, name, number, set_slug, set_name, set_year, player_name, raw_market, psa10, psa9, psa8, cgc10, bgs10, sgc10, tag10, best_graded, gem_premium, raw_prev30, psa10_prev30, pct_change_30d, captured_on, price_points, is_priced'
+  'catalog_card_id, game, source, product_type, name, number, set_slug, set_name, set_year, player_name, raw_market, psa10, psa9, psa8, cgc10, bgs10, sgc10, tag10, best_graded, gem_premium, trust_score, raw_trust_score, raw_prev30, psa10_prev30, pct_change_30d, captured_on, price_points, is_priced'
 
 /** The daily-rebuilt pivot: raw / PSA 9 / PSA 10 / other graders per card. */
 export const getSeoCard = async (db: ServiceClient, id: string): Promise<SeoCardRow | null> => {

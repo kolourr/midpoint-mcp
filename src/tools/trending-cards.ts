@@ -17,10 +17,14 @@ import { filterVerified, loadRecentSeries, seriesLooksReal } from '../lib/series
  * otherwise the raw change (migration 055). The result states which one
  * it is and shows that pair of values. Moves above ±300% or off a
  * baseline under $5 are single poisoned listings, not markets, and are
- * dropped (same caps the liquid_movers RPC applies).
+ * dropped (same caps the liquid_movers RPC applies). A PSA 10 move is also
+ * dropped when the PSA 10 is far above what the card's PSA 9, PSA 8 and raw
+ * prices support (trust_score over MAX_TRUST_SCORE, the website's line in
+ * midpoint-web lib/seo/price-trust.ts).
  */
 const MAX_ABS_PCT = 300
 const MIN_BASELINE_USD = 5
+const MAX_TRUST_SCORE = 10
 const CANDIDATE_MULTIPLIER = 4
 
 export interface Mover {
@@ -31,11 +35,14 @@ export interface Mover {
 }
 
 /** Which series pct_change_30d refers to for this row, and whether it is trustworthy. */
-export const moverOf = (r: Pick<SeoCardRow, 'raw_market' | 'raw_prev30' | 'psa10' | 'psa10_prev30' | 'pct_change_30d'>): Mover | null => {
+export const moverOf = (
+  r: Pick<SeoCardRow, 'raw_market' | 'raw_prev30' | 'psa10' | 'psa10_prev30' | 'pct_change_30d'> & { trust_score?: number | null }
+): Mover | null => {
   if (r.pct_change_30d === null || Math.abs(r.pct_change_30d) > MAX_ABS_PCT) return null
   if (r.psa10 !== null && r.psa10 > 0 && r.psa10_prev30 !== null && r.psa10_prev30 > 0) {
     if (r.psa10_prev30 < MIN_BASELINE_USD) return null
     if (r.raw_market !== null && r.raw_market > r.psa10 * 3) return null
+    if (r.trust_score !== null && r.trust_score !== undefined && r.trust_score > MAX_TRUST_SCORE) return null
     return { basis: 'PSA 10', before: r.psa10_prev30, after: r.psa10, changePct: r.pct_change_30d }
   }
   if (r.raw_market !== null && r.raw_market > 0 && r.raw_prev30 !== null && r.raw_prev30 > 0) {
